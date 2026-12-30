@@ -247,8 +247,8 @@ struct CenterNotiCoreTests {
         #expect(scheduler.pending().isEmpty)
     }
 
-    @Test("GlowSettings는 Hex 색상 변환과 이전 설정 하위 호환 디코딩을 지원한다")
-    func glowSettingsHexAndBackwardsCompatibility() throws {
+    @Test("GlowSettings와 앱별 커스텀 색상이 정상 적용되고 이전 설정과 하위 호환된다")
+    func glowSettingsAndPerAppCustomColors() throws {
         let glow = GlowSettings(colorHex: "#FF5A5F", borderWidth: 16, intensity: 0.9, duration: 1.2, pulseCount: 2)
         let rgb = glow.rgbComponents
         #expect(abs(rgb.r - 1.0) < 0.01)
@@ -256,11 +256,47 @@ struct CenterNotiCoreTests {
         #expect(abs(rgb.b - (95.0 / 255.0)) < 0.01)
         #expect(GlowSettings.hexString(r: rgb.r, g: rgb.g, b: rgb.b) == "#FF5A5F")
 
-        // Decode legacy JSON without glowSettings
+        let settings = AppSettings(
+            glowSettings: glow,
+            appCustomColors: ["com.kakao.KakaoTalkMac": "#FEE500"]
+        )
+        #expect(settings.effectiveGlowSettings(for: "com.kakao.KakaoTalkMac").colorHex == "#FEE500")
+        #expect(settings.effectiveGlowSettings(for: "com.apple.mail").colorHex == "#FF5A5F")
+
+        // Legacy JSON without glowSettings or appCustomColors
         let legacyJSON = #"{"placementMode":"cursor_screen_center","attentionEffect":"all_screens_flash"}"#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(AppSettings.self, from: legacyJSON)
         #expect(decoded.placementMode == .cursorScreenCenter)
         #expect(decoded.attentionEffect == .allScreensFlash)
         #expect(decoded.glowSettings == GlowSettings())
+        #expect(decoded.appCustomColors.isEmpty)
+    }
+
+    @Test("SemanticVersion 비교와 GitHub 릴리즈 JSON 파싱이 정확히 동작한다")
+    func updateCheckerParsingAndSemVer() throws {
+        let v1 = SemanticVersion(string: "v1.2.1")!
+        let v2 = SemanticVersion(string: "1.3.0")!
+        let v3 = SemanticVersion(string: "v1.3.0-beta.1")!
+        #expect(v1 < v2)
+        #expect(v2 == v3)
+
+        let json = """
+        {
+          "tag_name": "v1.3.0",
+          "html_url": "https://github.com/alexkme/center-noti/releases/tag/v1.3.0",
+          "body": "앱별 알림 색상 커스텀 및 업데이트 확인 추가",
+          "assets": [
+            {
+              "name": "CenterNoti-v1.3.0-macOS-arm64.zip",
+              "browser_download_url": "https://github.com/alexkme/center-noti/releases/download/v1.3.0/CenterNoti-v1.3.0-macOS-arm64.zip"
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let info = try GitHubUpdateChecker.parseReleaseJSON(json)
+        #expect(info.tagName == "v1.3.0")
+        #expect(info.version == v2)
+        #expect(info.zipDownloadURL?.lastPathComponent == "CenterNoti-v1.3.0-macOS-arm64.zip")
     }
 }

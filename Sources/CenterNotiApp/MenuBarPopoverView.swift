@@ -15,17 +15,9 @@ struct MenuBarPopoverView: View {
 
     private var customGlowColorBinding: Binding<Color> {
         Binding<Color>(
-            get: {
-                let rgb = viewModel.settings.glowSettings.rgbComponents
-                return Color(red: rgb.r, green: rgb.g, blue: rgb.b)
-            },
+            get: { colorFromHex(viewModel.settings.glowSettings.colorHex) },
             set: { newColor in
-                let nsColor = NSColor(newColor).usingColorSpace(.sRGB) ?? NSColor(newColor)
-                viewModel.settings.glowSettings.colorHex = GlowSettings.hexString(
-                    r: Double(nsColor.redComponent),
-                    g: Double(nsColor.greenComponent),
-                    b: Double(nsColor.blueComponent)
-                )
+                viewModel.settings.glowSettings.colorHex = hexFromColor(newColor)
             }
         )
     }
@@ -57,7 +49,7 @@ struct MenuBarPopoverView: View {
     }
 
     private var headerBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             HStack(spacing: 6) {
                 Circle()
                     .fill(viewModel.watcherStatus.isReady ? Color.green : Color.orange)
@@ -67,6 +59,22 @@ struct MenuBarPopoverView: View {
                 Text(viewModel.watcherStatus.isReady ? "감시 중" : "권한 필요")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+            }
+
+            if case .updateAvailable(let info) = viewModel.updateState {
+                Button {
+                    viewModel.showingSettings = true
+                } label: {
+                    Text("v\(info.version.displayString)")
+                        .font(.system(size: 10, weight: .bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.green.opacity(0.22))
+                        .foregroundStyle(.green)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("새 버전 v\(info.version.displayString) 업데이트 가능")
             }
 
             Spacer()
@@ -269,9 +277,16 @@ struct MenuBarPopoverView: View {
                         ForEach(viewModel.notifications) { item in
                             NotificationArchiveRow(
                                 item: item,
+                                customColorHex: viewModel.settings.customColorHex(for: item.bundleID),
                                 onOpen: { viewModel.activateNotification(item) },
                                 onCopy: { viewModel.copyNotification(item) },
-                                onDelete: { viewModel.deleteNotification(item) }
+                                onDelete: { viewModel.deleteNotification(item) },
+                                onSetColor: { hex in
+                                    viewModel.setCustomColor(hex, for: item.bundleID)
+                                },
+                                onPreviewColor: {
+                                    viewModel.previewGlowEffect(for: item.bundleID)
+                                }
                             )
                         }
                     }
@@ -283,17 +298,25 @@ struct MenuBarPopoverView: View {
 
     private func filterChip(title: String, bundleID: String?) -> some View {
         let isSelected = viewModel.selectedBundleID == bundleID
+        let dotHex = bundleID.flatMap { viewModel.settings.customColorHex(for: $0) }
         return Button {
             viewModel.selectedBundleID = bundleID
             viewModel.reloadArchive()
         } label: {
-            Text(title)
-                .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(isSelected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.06))
-                .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
-                .clipShape(Capsule())
+            HStack(spacing: 4) {
+                if let dotHex {
+                    Circle()
+                        .fill(colorFromHex(dotHex))
+                        .frame(width: 7, height: 7)
+                }
+                Text(title)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(isSelected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.06))
+            .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+            .clipShape(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -337,6 +360,75 @@ struct MenuBarPopoverView: View {
                     .padding(6)
                 }
 
+                GroupBox("버전 및 업데이트 (GitHub)") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("현재 버전: v\(viewModel.currentVersionString)")
+                                .font(.system(size: 12, weight: .semibold))
+                            Spacer()
+                            Button {
+                                Task { await viewModel.checkForUpdates(silentIfFailed: false) }
+                            } label: {
+                                if case .checking = viewModel.updateState {
+                                    Text("확인 중...")
+                                } else {
+                                    Text("지금 확인")
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(viewModel.updateState == .checking)
+                        }
+
+                        switch viewModel.updateState {
+                        case .idle:
+                            Text("GitHub Releases에서 최신 버전을 확인합니다.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        case .checking:
+                            Text("최신 릴리즈를 조회하고 있습니다...")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        case .upToDate(let latest):
+                            Label("최신 버전입니다 (v\(latest))", systemImage: "checkmark.circle.fill")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.green)
+                        case .updateAvailable(let info):
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label("새 버전 \(info.tagName)이 있습니다!", systemImage: "arrow.down.circle.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.green)
+                                HStack(spacing: 8) {
+                                    Button("최신 ZIP 다운로드") {
+                                        viewModel.downloadReleaseZip(info)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+
+                                    Button("릴리즈 노트 열기") {
+                                        viewModel.openReleasePage(info)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
+                            }
+                        case .failed(let msg):
+                            HStack {
+                                Text(msg)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.red)
+                                Spacer()
+                                Button("GitHub 열기") {
+                                    viewModel.openGitHubRepository()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                    .padding(6)
+                }
+
                 GroupBox("노티바 표시 및 알림음") {
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("노티바 위치", selection: $viewModel.settings.placementMode) {
@@ -368,7 +460,7 @@ struct MenuBarPopoverView: View {
                     .padding(6)
                 }
 
-                GroupBox("시선 유도(글로우·플래시) 세부 설정") {
+                GroupBox("시선 유도(글로우·플래시) 기본 설정") {
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("효과 방식", selection: $viewModel.settings.attentionEffect) {
                             ForEach(AttentionEffectMode.allCases) { mode in
@@ -377,18 +469,17 @@ struct MenuBarPopoverView: View {
                         }
 
                         if viewModel.settings.attentionEffect != .none {
-                            HStack(spacing: 8) {
-                                Text("색상")
+                            HStack(spacing: 6) {
+                                Text("기본 색상")
                                 Spacer()
                                 ForEach(GlowColorPreset.all) { preset in
-                                    let tmp = GlowSettings(colorHex: preset.hex).rgbComponents
                                     let selected = viewModel.settings.glowSettings.colorHex.uppercased() == preset.hex.uppercased()
                                     Button {
                                         viewModel.settings.glowSettings.colorHex = preset.hex
                                     } label: {
                                         Circle()
-                                            .fill(Color(red: tmp.r, green: tmp.g, blue: tmp.b))
-                                            .frame(width: 18, height: 18)
+                                            .fill(colorFromHex(preset.hex))
+                                            .frame(width: 17, height: 17)
                                             .overlay(
                                                 Circle()
                                                     .strokeBorder(selected ? Color.primary : Color.primary.opacity(0.25), lineWidth: selected ? 2.2 : 0.8)
@@ -448,6 +539,84 @@ struct MenuBarPopoverView: View {
                                     Label("글로우 미리보기", systemImage: "sparkles")
                                 }
                                 .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                    .padding(6)
+                }
+
+                GroupBox("앱별 커스텀 색상 관리 (\(viewModel.customColorEntries.count))") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if viewModel.customColorEntries.isEmpty {
+                            Text("아직 커스텀 색상이 지정된 앱이 없습니다. 보관함의 알림 행에 마우스를 올려 팔레트 버튼으로 설정하거나 아래에서 앱을 추가하세요.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            ForEach(viewModel.customColorEntries, id: \.bundleID) { entry in
+                                HStack(spacing: 8) {
+                                    Image(nsImage: AppIconResolver.shared.appIcon(for: entry.bundleID))
+                                        .resizable()
+                                        .frame(width: 22, height: 22)
+                                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+
+                                    Text(entry.appName)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .lineLimit(1)
+
+                                    Spacer()
+
+                                    ColorPicker(
+                                        "",
+                                        selection: Binding<Color>(
+                                            get: { colorFromHex(entry.hex) },
+                                            set: { newColor in
+                                                viewModel.setCustomColor(hexFromColor(newColor), for: entry.bundleID)
+                                            }
+                                        ),
+                                        supportsOpacity: false
+                                    )
+                                    .labelsHidden()
+                                    .frame(width: 26, height: 20)
+
+                                    Button {
+                                        viewModel.previewGlowEffect(for: entry.bundleID)
+                                    } label: {
+                                        Image(systemName: "sparkles")
+                                            .font(.system(size: 11))
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.mini)
+                                    .help("이 앱 색상으로 글로우 미리보기")
+
+                                    Button {
+                                        viewModel.setCustomColor(nil, for: entry.bundleID)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(.red)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .help("커스텀 색상 해제")
+                                }
+                            }
+                        }
+
+                        if !viewModel.uncoloredDistinctApps.isEmpty {
+                            HStack {
+                                Spacer()
+                                Menu {
+                                    ForEach(viewModel.uncoloredDistinctApps, id: \.bundleID) { app in
+                                        Button(app.appName) {
+                                            viewModel.setCustomColor("#FEE500", for: app.bundleID)
+                                        }
+                                    }
+                                } label: {
+                                    Label("앱 추가", systemImage: "plus.circle")
+                                        .font(.system(size: 11.5))
+                                }
+                                .menuStyle(.borderedButton)
                                 .controlSize(.small)
                             }
                         }
@@ -527,11 +696,15 @@ struct MenuBarPopoverView: View {
 
 private struct NotificationArchiveRow: View {
     let item: NotificationItem
+    let customColorHex: String?
     let onOpen: () -> Void
     let onCopy: () -> Void
     let onDelete: () -> Void
+    let onSetColor: (String?) -> Void
+    let onPreviewColor: () -> Void
 
     @State private var isHovering = false
+    @State private var showingColorPopover = false
 
     private static let timeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
@@ -541,7 +714,14 @@ private struct NotificationArchiveRow: View {
     }()
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 8) {
+            if let hex = customColorHex {
+                Capsule()
+                    .fill(colorFromHex(hex))
+                    .frame(width: 3.5)
+                    .padding(.vertical, 2)
+            }
+
             Image(nsImage: AppIconResolver.shared.appIcon(for: item.bundleID))
                 .resizable()
                 .frame(width: 30, height: 30)
@@ -557,7 +737,7 @@ private struct NotificationArchiveRow: View {
                     }
                     Text(item.appName)
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(customColorHex.map { colorFromHex($0) } ?? .secondary)
                     Spacer()
                     Text(Self.timeFormatter.localizedString(for: item.deliveredAt, relativeTo: Date()))
                         .font(.system(size: 10.5))
@@ -576,8 +756,34 @@ private struct NotificationArchiveRow: View {
                 }
             }
 
-            if isHovering {
-                VStack(spacing: 4) {
+            if isHovering || showingColorPopover {
+                VStack(spacing: 5) {
+                    Button {
+                        showingColorPopover.toggle()
+                    } label: {
+                        if let hex = customColorHex {
+                            Circle()
+                                .fill(colorFromHex(hex))
+                                .frame(width: 12, height: 12)
+                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.4), lineWidth: 0.8))
+                        } else {
+                            Image(systemName: "paintpalette")
+                                .font(.system(size: 11))
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .help("\(item.appName) 알림 색상 커스텀")
+                    .popover(isPresented: $showingColorPopover, arrowEdge: .trailing) {
+                        AppColorPickerPopover(
+                            appName: item.appName,
+                            currentHex: customColorHex,
+                            onSelectHex: { hex in
+                                onSetColor(hex)
+                            },
+                            onPreview: onPreviewColor
+                        )
+                    }
+
                     Button(action: onCopy) {
                         Image(systemName: "doc.on.doc")
                             .font(.system(size: 11))
@@ -607,4 +813,85 @@ private struct NotificationArchiveRow: View {
             isHovering = hovering
         }
     }
+}
+
+private struct AppColorPickerPopover: View {
+    let appName: String
+    let currentHex: String?
+    let onSelectHex: (String?) -> Void
+    let onPreview: () -> Void
+
+    private var pickerBinding: Binding<Color> {
+        Binding<Color>(
+            get: { colorFromHex(currentHex ?? "#40A6FF") },
+            set: { newColor in
+                onSelectHex(hexFromColor(newColor))
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("\(appName) 알림 색상")
+                .font(.system(size: 12.5, weight: .bold))
+
+            HStack(spacing: 7) {
+                ForEach(GlowColorPreset.all) { preset in
+                    let selected = currentHex?.uppercased() == preset.hex.uppercased()
+                    Button {
+                        onSelectHex(preset.hex)
+                    } label: {
+                        Circle()
+                            .fill(colorFromHex(preset.hex))
+                            .frame(width: 20, height: 20)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(selected ? Color.primary : Color.primary.opacity(0.25), lineWidth: selected ? 2.2 : 0.8)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help(preset.name)
+                }
+            }
+
+            HStack(spacing: 8) {
+                ColorPicker("직접 선택", selection: pickerBinding, supportsOpacity: false)
+                    .font(.system(size: 11.5))
+                Spacer()
+                Button {
+                    onPreview()
+                } label: {
+                    Label("미리보기", systemImage: "sparkles")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            if currentHex != nil {
+                Button("기본 색상으로 복원") {
+                    onSelectHex(nil)
+                }
+                .buttonStyle(.borderless)
+                .font(.system(size: 11))
+                .foregroundStyle(.red)
+            }
+        }
+        .padding(12)
+        .frame(width: 245)
+    }
+}
+
+private func colorFromHex(_ hex: String) -> Color {
+    let rgb = GlowSettings.rgb(fromHex: hex)
+    return Color(red: rgb.r, green: rgb.g, blue: rgb.b)
+}
+
+private func hexFromColor(_ color: Color) -> String {
+    let nsColor = NSColor(color).usingColorSpace(.sRGB) ?? NSColor(color)
+    return GlowSettings.hexString(
+        r: Double(nsColor.redComponent),
+        g: Double(nsColor.greenComponent),
+        b: Double(nsColor.blueComponent)
+    )
 }

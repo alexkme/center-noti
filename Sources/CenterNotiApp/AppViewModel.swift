@@ -17,6 +17,7 @@ final class AppViewModel: ObservableObject {
     @Published var showingSettings: Bool = false
     @Published var launchAtLoginStatus: LaunchAtLoginStatus = .disabled
     @Published var launchAtLoginError: String? = nil
+    @Published var updateState: UpdateCheckState = .idle
 
     private let settingsKey = "com.centernoti.settings.v1"
     private let archiveStore: ArchiveStore?
@@ -43,6 +44,20 @@ final class AppViewModel: ObservableObject {
         notifications.filter { !$0.isRead }.count
     }
 
+    var currentVersionString: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.3.0"
+    }
+
+    var customColorEntries: [(bundleID: String, appName: String, hex: String)] {
+        settings.appCustomColors
+            .map { (bundleID: $0.key, appName: AppIconResolver.shared.appName(for: $0.key), hex: $0.value) }
+            .sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
+    }
+
+    var uncoloredDistinctApps: [(bundleID: String, appName: String)] {
+        distinctApps.filter { settings.appCustomColors[$0.bundleID] == nil }
+    }
+
     init() {
         if let data = UserDefaults.standard.data(forKey: settingsKey),
            let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
@@ -56,6 +71,12 @@ final class AppViewModel: ObservableObject {
         self.launchAtLoginStatus = LaunchAtLoginManager.currentStatus()
         reloadArchive()
         startWatcher()
+
+        // Silent background update check shortly after launch.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            await self?.checkForUpdates(silentIfFailed: true)
+        }
     }
 
     func startWatcher() {
@@ -119,6 +140,30 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func checkForUpdates(silentIfFailed: Bool = false) async {
+        updateState = .checking
+        let result = await GitHubUpdateChecker.checkForUpdates(currentVersionString: currentVersionString)
+        if silentIfFailed, case .failed = result {
+            updateState = .idle
+            return
+        }
+        updateState = result
+    }
+
+    func openReleasePage(_ info: GitHubReleaseInfo) {
+        NSWorkspace.shared.open(info.releaseURL)
+    }
+
+    func downloadReleaseZip(_ info: GitHubReleaseInfo) {
+        NSWorkspace.shared.open(info.zipDownloadURL ?? info.releaseURL)
+    }
+
+    func openGitHubRepository() {
+        if let url = URL(string: "https://github.com/\(GitHubUpdateChecker.defaultRepoOwner)/\(GitHubUpdateChecker.defaultRepoName)/releases") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     func reloadArchive() {
         guard let archiveStore else { return }
         notifications = archiveStore.fetch(query: searchQuery, bundleID: selectedBundleID, limit: 250)
@@ -128,7 +173,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func handleIncomingNotifications(_ rawItems: [NotificationItem]) {
-        var didShowAny = false
+        var lastShownBundleID: String?
         let cursor = NSEvent.mouseLocation
 
         for raw in rawItems {
@@ -155,13 +200,14 @@ final class AppViewModel: ObservableObject {
 
             archiveStore?.save(enriched)
             notiBarController.show(item: enriched, settings: settings, isSnoozedReminder: false)
-            didShowAny = true
+            lastShownBundleID = enriched.bundleID
         }
 
-        if didShowAny {
+        if let bundleID = lastShownBundleID {
+            let effectiveGlow = settings.effectiveGlowSettings(for: bundleID)
             attentionOverlay.trigger(
                 mode: settings.attentionEffect,
-                glow: settings.glowSettings,
+                glow: effectiveGlow,
                 cursorLocation: cursor
             )
             playNotificationSound()
@@ -179,11 +225,21 @@ final class AppViewModel: ObservableObject {
         snoozedItems = snoozeScheduler.pending()
     }
 
-    func previewGlowEffect() {
+    func setCustomColor(_ hex: String?, for bundleID: String) {
+        guard !bundleID.isEmpty else { return }
+        if let hex, !hex.isEmpty {
+            settings.appCustomColors[bundleID] = hex.uppercased()
+        } else {
+            settings.appCustomColors.removeValue(forKey: bundleID)
+        }
+    }
+
+    func previewGlowEffect(for bundleID: String? = nil) {
         let cursor = NSEvent.mouseLocation
+        let effectiveGlow = bundleID.map { settings.effectiveGlowSettings(for: $0) } ?? settings.glowSettings
         attentionOverlay.trigger(
             mode: settings.attentionEffect,
-            glow: settings.glowSettings,
+            glow: effectiveGlow,
             cursorLocation: cursor
         )
     }
@@ -203,9 +259,10 @@ final class AppViewModel: ObservableObject {
             wasPresentedBySystem: false,
             isRead: false
         )
+        let effectiveGlow = settings.effectiveGlowSettings(for: refreshedItem.bundleID)
         attentionOverlay.trigger(
             mode: settings.attentionEffect,
-            glow: settings.glowSettings,
+            glow: effectiveGlow,
             cursorLocation: cursor
         )
         notiBarController.show(item: refreshedItem, settings: settings, isSnoozedReminder: true)
@@ -219,7 +276,7 @@ final class AppViewModel: ObservableObject {
             bundleID: "com.apple.finder",
             appName: "CenterNoti 테스트",
             title: "현재 커서 중앙에 도착한 알림",
-            subtitle: "좌우 드래그 · 바깥 X 버튼 테스트",
+            subtitle: "좌우 드래그 · 앱별 색상 · 바깥 X 버튼",
             body: "왼쪽 드래그로 밀어내기, 오른쪽 드래그로 \(settings.snoozeMinutes)분 뒤 다시 알림!",
             deliveredAt: Date(),
             wasPresentedBySystem: false,
@@ -227,9 +284,10 @@ final class AppViewModel: ObservableObject {
         )
         archiveStore?.save(sample)
         let cursor = NSEvent.mouseLocation
+        let effectiveGlow = settings.effectiveGlowSettings(for: sample.bundleID)
         attentionOverlay.trigger(
             mode: settings.attentionEffect,
-            glow: settings.glowSettings,
+            glow: effectiveGlow,
             cursorLocation: cursor
         )
         notiBarController.show(item: sample, settings: settings, isSnoozedReminder: false)

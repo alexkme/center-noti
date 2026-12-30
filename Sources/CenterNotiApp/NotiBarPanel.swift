@@ -103,12 +103,14 @@ final class NotiBarController {
         let icon = AppIconResolver.shared.appIcon(for: item.bundleID)
         let bannerID = item.id
         let snoozeMinutes = settings.snoozeMinutes
+        let customColorHex = settings.customColorHex(for: item.bundleID)
 
         let rootView = iPhoneNotiBannerView(
             item: item,
             appIcon: icon,
             snoozeMinutes: snoozeMinutes,
             isSnoozedReminder: isSnoozedReminder,
+            customColorHex: customColorHex,
             onTap: { [weak self] in
                 self?.onActivateItem(item)
                 self?.dismiss(id: bannerID, direction: .up, animated: true)
@@ -211,8 +213,6 @@ final class NotiBarController {
         }
     }
 
-    /// Smoothly repositions remaining banners (sliding lower cards upward when an upper card is removed,
-    /// or pushing older cards down when a new card arrives).
     private func relayoutBanners(skippingIndexZero: Bool) {
         for (index, banner) in activeBanners.enumerated() {
             if skippingIndexZero && index == 0 { continue }
@@ -274,7 +274,6 @@ final class NotiBarController {
         banner.dismissWorkItem?.cancel()
         banner.dismissWorkItem = nil
 
-        // Immediately slide remaining lower banners upward to fill the freed slot.
         if !activeBanners.isEmpty {
             relayoutBanners(skippingIndexZero: false)
         }
@@ -313,6 +312,7 @@ private struct iPhoneNotiBannerView: View {
     let appIcon: NSImage
     let snoozeMinutes: Int
     let isSnoozedReminder: Bool
+    let customColorHex: String?
     let onTap: () -> Void
     let onClose: () -> Void
     let onHoverChanged: (Bool) -> Void
@@ -327,10 +327,22 @@ private struct iPhoneNotiBannerView: View {
         BannerSwipeEvaluator.evaluate(translationX: dragOffsetX)
     }
 
+    private var appAccentColor: Color? {
+        guard let hex = customColorHex else { return nil }
+        let rgb = GlowSettings.rgb(fromHex: hex)
+        return Color(red: rgb.r, green: rgb.g, blue: rgb.b)
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             ZStack {
                 HStack(spacing: 12) {
+                    if let accent = appAccentColor {
+                        Capsule()
+                            .fill(accent)
+                            .frame(width: 4, height: 48)
+                    }
+
                     Image(nsImage: appIcon)
                         .resizable()
                         .interpolation(.high)
@@ -342,7 +354,7 @@ private struct iPhoneNotiBannerView: View {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(item.appName)
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(appAccentColor ?? .secondary)
                                 .lineLimit(1)
 
                             if isSnoozedReminder {
@@ -375,7 +387,8 @@ private struct iPhoneNotiBannerView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.leading, appAccentColor == nil ? 14 : 10)
+                .padding(.trailing, 14)
                 .padding(.vertical, 12)
                 .frame(width: 400, height: 88, alignment: .leading)
                 .background(
@@ -473,12 +486,16 @@ private struct iPhoneNotiBannerView: View {
         case .snoozeRight:
             return Color.orange.opacity(0.95)
         case .none:
+            if let accent = appAccentColor {
+                return pulseHighlight ? accent.opacity(0.95) : accent.opacity(0.45)
+            }
             return pulseHighlight ? Color.accentColor.opacity(0.85) : Color.primary.opacity(0.14)
         }
     }
 
     private var borderWidth: CGFloat {
         if swipeAction != .none { return 2.2 }
+        if appAccentColor != nil { return pulseHighlight ? 2.2 : 1.2 }
         return pulseHighlight ? 2.0 : 0.8
     }
 }

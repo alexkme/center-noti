@@ -49,10 +49,12 @@ public struct GlowColorPreset: Identifiable, Equatable, Sendable {
 
     public static let all: [GlowColorPreset] = [
         GlowColorPreset(id: "sky", name: "스카이 블루", hex: "#40A6FF"),
-        GlowColorPreset(id: "white", name: "화이트", hex: "#FFFFFF"),
-        GlowColorPreset(id: "amber", name: "앰버 골드", hex: "#FFB326"),
+        GlowColorPreset(id: "kakao", name: "카카오 옐로우", hex: "#FEE500"),
+        GlowColorPreset(id: "slack", name: "슬랙 퍼플", hex: "#9B59B6"),
         GlowColorPreset(id: "mint", name: "민트", hex: "#34D399"),
-        GlowColorPreset(id: "coral", name: "코랄 레드", hex: "#FF5A5F")
+        GlowColorPreset(id: "coral", name: "코랄 레드", hex: "#FF5A5F"),
+        GlowColorPreset(id: "amber", name: "오렌지", hex: "#FF9F1C"),
+        GlowColorPreset(id: "white", name: "화이트", hex: "#FFFFFF")
     ]
 }
 
@@ -87,7 +89,11 @@ public struct GlowSettings: Codable, Equatable, Sendable {
     }
 
     public var rgbComponents: (r: Double, g: Double, b: Double) {
-        let cleaned = colorHex
+        Self.rgb(fromHex: colorHex)
+    }
+
+    public static func rgb(fromHex hex: String) -> (r: Double, g: Double, b: Double) {
+        let cleaned = hex
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "#", with: "")
         guard cleaned.count == 6, let value = UInt32(cleaned, radix: 16) else {
@@ -104,6 +110,12 @@ public struct GlowSettings: Codable, Equatable, Sendable {
         let gi = Int(round(min(max(g, 0), 1) * 255))
         let bi = Int(round(min(max(b, 0), 1) * 255))
         return String(format: "#%02X%02X%02X", ri, gi, bi)
+    }
+
+    public func withColorHex(_ hex: String) -> GlowSettings {
+        var copy = self
+        copy.colorHex = hex
+        return copy
     }
 }
 
@@ -216,6 +228,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var placementMode: PlacementMode
     public var attentionEffect: AttentionEffectMode
     public var glowSettings: GlowSettings
+    public var appCustomColors: [String: String]
     public var soundOption: NotificationSoundOption
     public var displayDuration: Double
     public var maxVisibleBanners: Int
@@ -228,6 +241,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         placementMode: PlacementMode = .cursorScreenTopCenter,
         attentionEffect: AttentionEffectMode = .allScreensEdgeGlow,
         glowSettings: GlowSettings = GlowSettings(),
+        appCustomColors: [String: String] = [:],
         soundOption: NotificationSoundOption = .glass,
         displayDuration: Double = 4.5,
         maxVisibleBanners: Int = 3,
@@ -239,6 +253,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.placementMode = placementMode
         self.attentionEffect = attentionEffect
         self.glowSettings = glowSettings
+        self.appCustomColors = appCustomColors
         self.soundOption = soundOption
         self.displayDuration = displayDuration
         self.maxVisibleBanners = maxVisibleBanners
@@ -253,6 +268,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.placementMode = try c.decodeIfPresent(PlacementMode.self, forKey: .placementMode) ?? .cursorScreenTopCenter
         self.attentionEffect = try c.decodeIfPresent(AttentionEffectMode.self, forKey: .attentionEffect) ?? .allScreensEdgeGlow
         self.glowSettings = try c.decodeIfPresent(GlowSettings.self, forKey: .glowSettings) ?? GlowSettings()
+        self.appCustomColors = try c.decodeIfPresent([String: String].self, forKey: .appCustomColors) ?? [:]
         self.soundOption = try c.decodeIfPresent(NotificationSoundOption.self, forKey: .soundOption) ?? .glass
         self.displayDuration = try c.decodeIfPresent(Double.self, forKey: .displayDuration) ?? 4.5
         self.maxVisibleBanners = try c.decodeIfPresent(Int.self, forKey: .maxVisibleBanners) ?? 3
@@ -260,6 +276,18 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.includeSuppressedNotifications = try c.decodeIfPresent(Bool.self, forKey: .includeSuppressedNotifications) ?? true
         self.excludedBundleIDs = try c.decodeIfPresent([String].self, forKey: .excludedBundleIDs) ?? []
         self.retentionDays = try c.decodeIfPresent(Int.self, forKey: .retentionDays) ?? 30
+    }
+
+    public func customColorHex(for bundleID: String) -> String? {
+        guard !bundleID.isEmpty else { return nil }
+        return appCustomColors[bundleID]
+    }
+
+    public func effectiveGlowSettings(for bundleID: String) -> GlowSettings {
+        if let customHex = customColorHex(for: bundleID) {
+            return glowSettings.withColorHex(customHex)
+        }
+        return glowSettings
     }
 }
 
