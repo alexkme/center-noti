@@ -15,17 +15,17 @@ macOS 멀티모니터 환경을 위한 iPhone 스타일 중앙 알림 노티바,
 
 ## 설치 방법 (GitHub Releases)
 
-### 방법 1: ZIP 파일 직접 다운로드 후 설치
-1. [Releases 페이지](https://github.com/alexkme/center-noti/releases/latest)에서 최신 `CenterNoti-vX.Y.Z-macOS-arm64.zip`을 다운로드합니다.
-2. 압축을 풀어 `CenterNoti.app`을 `/Applications`(응용 프로그램) 폴더로 옮깁니다.
+### 방법 1: DMG 설치 (추천)
+1. [Releases 페이지](https://github.com/alexkme/center-noti/releases/latest)에서 최신 `CenterNoti-vX.Y.Z-macOS-arm64.dmg`를 다운로드해 더블클릭합니다.
+2. 열린 창에서 `CenterNoti.app`을 `Applications` 폴더로 드래그합니다.
 3. 애드혹 서명 앱이므로 최초 실행 전 터미널에서 아래 명령어로 Gatekeeper 격리 속성(`com.apple.quarantine`)을 해제하고 실행합니다:
    ```bash
    xattr -cr /Applications/CenterNoti.app && open /Applications/CenterNoti.app
    ```
 
-### 방법 2: 터미널 한 줄 최신 버전 설치 / 업데이트
+### 방법 2: 터미널 한 줄 최신 버전 설치 / 업데이트 (ZIP)
 ```bash
-curl -sL https://github.com/alexkme/center-noti/releases/latest/download/CenterNoti-v1.3.0-macOS-arm64.zip -o /tmp/CenterNoti.zip && \
+curl -sL https://github.com/alexkme/center-noti/releases/latest/download/CenterNoti-v1.3.1-macOS-arm64.zip -o /tmp/CenterNoti.zip && \
 pkill -x CenterNoti 2>/dev/null || true && \
 rm -rf /Applications/CenterNoti.app && \
 ditto -x -k /tmp/CenterNoti.zip /Applications && \
@@ -39,8 +39,8 @@ open /Applications/CenterNoti.app
 
 ---
 
-## 소스에서 빌드 및 릴리즈 패키징
+## 소스에서 빌드 및 DMG/ZIP 릴리즈 패키징
 ```bash
 chmod +x scripts/build-release.sh
-./scripts/build-release.sh 1.3.0 5
+./scripts/build-release.sh 1.3.1 6
 ```

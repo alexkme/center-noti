@@ -289,6 +289,10 @@ struct CenterNotiCoreTests {
             {
               "name": "CenterNoti-v1.3.0-macOS-arm64.zip",
               "browser_download_url": "https://github.com/alexkme/center-noti/releases/download/v1.3.0/CenterNoti-v1.3.0-macOS-arm64.zip"
+            },
+            {
+              "name": "CenterNoti-v1.3.0-macOS-arm64.dmg",
+              "browser_download_url": "https://github.com/alexkme/center-noti/releases/download/v1.3.0/CenterNoti-v1.3.0-macOS-arm64.dmg"
             }
           ]
         }
@@ -297,6 +301,6 @@ struct CenterNotiCoreTests {
         let info = try GitHubUpdateChecker.parseReleaseJSON(json)
         #expect(info.tagName == "v1.3.0")
         #expect(info.version == v2)
-        #expect(info.zipDownloadURL?.lastPathComponent == "CenterNoti-v1.3.0-macOS-arm64.zip")
+        #expect(info.downloadURL?.lastPathComponent == "CenterNoti-v1.3.0-macOS-arm64.dmg")
     }
 }

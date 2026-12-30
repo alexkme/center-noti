@@ -45,7 +45,7 @@ final class AppViewModel: ObservableObject {
     }
 
     var currentVersionString: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.3.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.3.1"
     }
 
     var customColorEntries: [(bundleID: String, appName: String, hex: String)] {
@@ -155,7 +155,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func downloadReleaseZip(_ info: GitHubReleaseInfo) {
-        NSWorkspace.shared.open(info.zipDownloadURL ?? info.releaseURL)
+        NSWorkspace.shared.open(info.downloadURL ?? info.releaseURL)
     }
 
     func openGitHubRepository() {

@@ -40,20 +40,20 @@ public struct GitHubReleaseInfo: Equatable, Sendable {
     public let tagName: String
     public let version: SemanticVersion
     public let releaseURL: URL
-    public let zipDownloadURL: URL?
+    public let downloadURL: URL?
     public let releaseNotes: String
 
     public init(
         tagName: String,
         version: SemanticVersion,
         releaseURL: URL,
-        zipDownloadURL: URL?,
+        downloadURL: URL?,
         releaseNotes: String
     ) {
         self.tagName = tagName
         self.version = version
         self.releaseURL = releaseURL
-        self.zipDownloadURL = zipDownloadURL
+        self.downloadURL = downloadURL
         self.releaseNotes = releaseNotes
     }
 }
@@ -99,14 +99,17 @@ public enum GitHubUpdateChecker {
             )
         }
 
+        // Prefer .dmg installer, fall back to .zip archive.
+        let dmgAsset = dto.assets?.first(where: { $0.name.lowercased().hasSuffix(".dmg") })
         let zipAsset = dto.assets?.first(where: { $0.name.lowercased().hasSuffix(".zip") })
-        let zipURL = zipAsset.flatMap { URL(string: $0.browser_download_url) }
+        let preferredAsset = dmgAsset ?? zipAsset
+        let downloadURL = preferredAsset.flatMap { URL(string: $0.browser_download_url) }
 
         return GitHubReleaseInfo(
             tagName: dto.tag_name,
             version: version,
             releaseURL: htmlURL,
-            zipDownloadURL: zipURL,
+            downloadURL: downloadURL,
             releaseNotes: dto.body ?? ""
         )
     }

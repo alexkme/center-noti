@@ -399,7 +399,7 @@ struct MenuBarPopoverView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(.green)
                                 HStack(spacing: 8) {
-                                    Button("최신 ZIP 다운로드") {
+                                    Button("최신 DMG 다운로드") {
                                         viewModel.downloadReleaseZip(info)
                                     }
                                     .buttonStyle(.borderedProminent)
