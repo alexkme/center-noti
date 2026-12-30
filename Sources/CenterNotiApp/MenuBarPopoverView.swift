@@ -13,6 +13,23 @@ struct MenuBarPopoverView: View {
         return f
     }()
 
+    private var customGlowColorBinding: Binding<Color> {
+        Binding<Color>(
+            get: {
+                let rgb = viewModel.settings.glowSettings.rgbComponents
+                return Color(red: rgb.r, green: rgb.g, blue: rgb.b)
+            },
+            set: { newColor in
+                let nsColor = NSColor(newColor).usingColorSpace(.sRGB) ?? NSColor(newColor)
+                viewModel.settings.glowSettings.colorHex = GlowSettings.hexString(
+                    r: Double(nsColor.redComponent),
+                    g: Double(nsColor.greenComponent),
+                    b: Double(nsColor.blueComponent)
+                )
+            }
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             headerBar
@@ -29,7 +46,7 @@ struct MenuBarPopoverView: View {
                 archiveView
             }
         }
-        .frame(width: 420, height: 540)
+        .frame(width: 420, height: 560)
     }
 
     private var headerBar: some View {
@@ -274,16 +291,10 @@ struct MenuBarPopoverView: View {
     private var settingsView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                GroupBox("표시 위치 및 시선 유도") {
+                GroupBox("노티바 표시 및 알림음") {
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("노티바 위치", selection: $viewModel.settings.placementMode) {
                             ForEach(PlacementMode.allCases) { mode in
-                                Text(mode.displayName).tag(mode)
-                            }
-                        }
-
-                        Picker("화면 시선 효과", selection: $viewModel.settings.attentionEffect) {
-                            ForEach(AttentionEffectMode.allCases) { mode in
                                 Text(mode.displayName).tag(mode)
                             }
                         }
@@ -307,6 +318,93 @@ struct MenuBarPopoverView: View {
                             value: $viewModel.settings.maxVisibleBanners,
                             in: 1...4
                         )
+                    }
+                    .padding(6)
+                }
+
+                GroupBox("시선 유도(글로우·플래시) 세부 설정") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Picker("효과 방식", selection: $viewModel.settings.attentionEffect) {
+                            ForEach(AttentionEffectMode.allCases) { mode in
+                                Text(mode.displayName).tag(mode)
+                            }
+                        }
+
+                        if viewModel.settings.attentionEffect != .none {
+                            HStack(spacing: 8) {
+                                Text("색상")
+                                Spacer()
+                                ForEach(GlowColorPreset.all) { preset in
+                                    let tmp = GlowSettings(colorHex: preset.hex).rgbComponents
+                                    let selected = viewModel.settings.glowSettings.colorHex.uppercased() == preset.hex.uppercased()
+                                    Button {
+                                        viewModel.settings.glowSettings.colorHex = preset.hex
+                                    } label: {
+                                        Circle()
+                                            .fill(Color(red: tmp.r, green: tmp.g, blue: tmp.b))
+                                            .frame(width: 18, height: 18)
+                                            .overlay(
+                                                Circle()
+                                                    .strokeBorder(selected ? Color.primary : Color.primary.opacity(0.25), lineWidth: selected ? 2.2 : 0.8)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(preset.name)
+                                }
+                                ColorPicker("", selection: customGlowColorBinding, supportsOpacity: false)
+                                    .labelsHidden()
+                                    .frame(width: 24, height: 20)
+                            }
+
+                            if viewModel.settings.attentionEffect != .allScreensFlash {
+                                HStack {
+                                    Text("테두리 두께")
+                                    Spacer()
+                                    Text("\(Int(viewModel.settings.glowSettings.borderWidth))pt")
+                                        .foregroundStyle(.secondary)
+                                }
+                                Slider(value: $viewModel.settings.glowSettings.borderWidth, in: 4...28, step: 1)
+                            }
+
+                            HStack {
+                                Text("밝기 / 강도")
+                                Spacer()
+                                Text("\(Int(viewModel.settings.glowSettings.intensity * 100))%")
+                                    .foregroundStyle(.secondary)
+                            }
+                            Slider(value: $viewModel.settings.glowSettings.intensity, in: 0.2...1.0, step: 0.05)
+
+                            HStack {
+                                Text("지속 시간")
+                                Spacer()
+                                Text(String(format: "%.1f초", viewModel.settings.glowSettings.duration))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Slider(value: $viewModel.settings.glowSettings.duration, in: 0.3...2.0, step: 0.1)
+
+                            HStack {
+                                Text("반복(펄스) 횟수")
+                                Spacer()
+                                Picker("", selection: $viewModel.settings.glowSettings.pulseCount) {
+                                    Text("1회").tag(1)
+                                    Text("2회").tag(2)
+                                    Text("3회").tag(3)
+                                }
+                                .pickerStyle(.segmented)
+                                .frame(width: 150)
+                            }
+
+                            HStack {
+                                Spacer()
+                                Button {
+                                    viewModel.previewGlowEffect()
+                                } label: {
+                                    Label("글로우 미리보기", systemImage: "sparkles")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        }
                     }
                     .padding(6)
                 }

@@ -9,16 +9,33 @@ final class NotiBarController {
         let id: String
         let item: NotificationItem
         let panel: NSPanel
+        let anchorCursor: CGPoint
+        let anchorScreens: [ScreenRectInfo]
+        let anchorWindowFrame: CGRect?
+        let placementMode: PlacementMode
         var baseFrame: CGRect
         var dismissWorkItem: DispatchWorkItem?
         var isHovered: Bool = false
         var isDragging: Bool = false
         var dragStartMouseX: CGFloat?
 
-        init(id: String, item: NotificationItem, panel: NSPanel, baseFrame: CGRect) {
+        init(
+            id: String,
+            item: NotificationItem,
+            panel: NSPanel,
+            anchorCursor: CGPoint,
+            anchorScreens: [ScreenRectInfo],
+            anchorWindowFrame: CGRect?,
+            placementMode: PlacementMode,
+            baseFrame: CGRect
+        ) {
             self.id = id
             self.item = item
             self.panel = panel
+            self.anchorCursor = anchorCursor
+            self.anchorScreens = anchorScreens
+            self.anchorWindowFrame = anchorWindowFrame
+            self.placementMode = placementMode
             self.baseFrame = baseFrame
         }
     }
@@ -53,7 +70,6 @@ final class NotiBarController {
             ? WindowUnderCursorFinder.windowFrame(at: cursor)
             : nil
 
-        // Center the 400pt card itself, then extend right by 38pt for the outside X button.
         let cardFrame = ScreenPlacementCalculator.bannerFrame(
             cursorLocation: cursor,
             screens: screenInfos,
@@ -115,9 +131,18 @@ final class NotiBarController {
         hosting.frame = NSRect(origin: .zero, size: panelSize)
         panel.contentView = hosting
 
-        let banner = ActiveBanner(id: bannerID, item: item, panel: panel, baseFrame: targetFrame)
+        let banner = ActiveBanner(
+            id: bannerID,
+            item: item,
+            panel: panel,
+            anchorCursor: cursor,
+            anchorScreens: screenInfos,
+            anchorWindowFrame: windowUnderCursor,
+            placementMode: settings.placementMode,
+            baseFrame: targetFrame
+        )
         activeBanners.insert(banner, at: 0)
-        relayoutExistingBanners(cursor: cursor, screenInfos: screenInfos, windowUnderCursor: windowUnderCursor, mode: settings.placementMode)
+        relayoutBanners(skippingIndexZero: true)
 
         var startFrame = targetFrame
         startFrame.origin.y += 26
@@ -186,20 +211,19 @@ final class NotiBarController {
         }
     }
 
-    private func relayoutExistingBanners(
-        cursor: CGPoint,
-        screenInfos: [ScreenRectInfo],
-        windowUnderCursor: CGRect?,
-        mode: PlacementMode
-    ) {
-        for (index, banner) in activeBanners.enumerated() where index > 0 {
+    /// Smoothly repositions remaining banners (sliding lower cards upward when an upper card is removed,
+    /// or pushing older cards down when a new card arrives).
+    private func relayoutBanners(skippingIndexZero: Bool) {
+        for (index, banner) in activeBanners.enumerated() {
+            if skippingIndexZero && index == 0 { continue }
+
             let cardFrame = ScreenPlacementCalculator.bannerFrame(
-                cursorLocation: cursor,
-                screens: screenInfos,
-                windowUnderCursor: windowUnderCursor,
+                cursorLocation: banner.anchorCursor,
+                screens: banner.anchorScreens,
+                windowUnderCursor: banner.anchorWindowFrame,
                 bannerSize: cardSize,
                 stackIndex: index,
-                mode: mode
+                mode: banner.placementMode
             )
             let newFrame = CGRect(
                 x: cardFrame.origin.x,
@@ -210,8 +234,8 @@ final class NotiBarController {
             banner.baseFrame = newFrame
             guard !banner.isDragging else { continue }
             NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.22
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                ctx.duration = 0.26
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
                 banner.panel.animator().setFrame(newFrame, display: true)
             }
         }
@@ -249,6 +273,11 @@ final class NotiBarController {
         let banner = activeBanners.remove(at: idx)
         banner.dismissWorkItem?.cancel()
         banner.dismissWorkItem = nil
+
+        // Immediately slide remaining lower banners upward to fill the freed slot.
+        if !activeBanners.isEmpty {
+            relayoutBanners(skippingIndexZero: false)
+        }
 
         let panel = banner.panel
         if !animated {
@@ -300,7 +329,6 @@ private struct iPhoneNotiBannerView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            // Main iPhone-style notification card (400 x 88)
             ZStack {
                 HStack(spacing: 12) {
                     Image(nsImage: appIcon)
@@ -361,7 +389,6 @@ private struct iPhoneNotiBannerView: View {
                 )
                 .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
 
-                // Drag action feedback pill overlay
                 if dragOffsetX < -16 {
                     HStack {
                         Spacer()
@@ -406,7 +433,6 @@ private struct iPhoneNotiBannerView: View {
                     }
             )
 
-            // Outside floating close button (never overlaps "방금" timestamp)
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .bold))

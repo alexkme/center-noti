@@ -8,7 +8,6 @@ enum WindowUnderCursorFinder {
     /// Finds the frontmost normal application window under `cursorCocoaPoint` and returns its frame in Cocoa coordinates.
     static func windowFrame(at cursorCocoaPoint: CGPoint, excludingPID: pid_t = ProcessInfo.processInfo.processIdentifier) -> CGRect? {
         guard let primaryHeight = NSScreen.screens.first?.frame.height else { return nil }
-        // Convert Cocoa bottom-left point to CG top-left point.
         let cgPoint = CGPoint(x: cursorCocoaPoint.x, y: primaryHeight - cursorCocoaPoint.y)
 
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
@@ -31,7 +30,6 @@ enum WindowUnderCursorFinder {
             guard cgRect.width >= 240, cgRect.height >= 160 else { continue }
 
             if cgRect.contains(cgPoint) {
-                // Convert CG rect back to Cocoa bottom-left coordinates.
                 let cocoaY = primaryHeight - cgRect.origin.y - cgRect.height
                 return CGRect(x: cgRect.origin.x, y: cocoaY, width: cgRect.width, height: cgRect.height)
             }
@@ -43,8 +41,9 @@ enum WindowUnderCursorFinder {
 @MainActor
 final class AttentionOverlayController {
     private var activeWindows: [NSWindow] = []
+    private var animationTasks: [Task<Void, Never>] = []
 
-    func trigger(mode: AttentionEffectMode, cursorLocation: CGPoint) {
+    func trigger(mode: AttentionEffectMode, glow: GlowSettings, cursorLocation: CGPoint) {
         guard mode != .none else { return }
         dismissAll()
 
@@ -63,14 +62,14 @@ final class AttentionOverlayController {
         }
 
         for screen in targetScreens {
-            let window = makeOverlayWindow(for: screen, mode: mode)
+            let window = makeOverlayWindow(for: screen, mode: mode, glow: glow)
             activeWindows.append(window)
             window.orderFrontRegardless()
-            animate(window: window, mode: mode)
+            animate(window: window, mode: mode, glow: glow)
         }
     }
 
-    private func makeOverlayWindow(for screen: NSScreen, mode: AttentionEffectMode) -> NSWindow {
+    private func makeOverlayWindow(for screen: NSScreen, mode: AttentionEffectMode, glow: GlowSettings) -> NSWindow {
         let panel = NSPanel(
             contentRect: screen.frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -88,46 +87,53 @@ final class AttentionOverlayController {
         let contentView = NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
         contentView.wantsLayer = true
 
+        let rgb = glow.rgbComponents
+        let intensity = min(max(glow.intensity, 0.2), 1.0)
+        let borderWidth = CGFloat(min(max(glow.borderWidth, 4.0), 28.0))
+
         switch mode {
         case .allScreensFlash:
+            // Keep full-screen flash comfortable even at 100% intensity (0.10 ~ 0.42 alpha).
+            let flashAlpha = 0.08 + (intensity * 0.34)
             contentView.layer?.backgroundColor = NSColor(
-                calibratedRed: 0.90,
-                green: 0.96,
-                blue: 1.0,
-                alpha: 0.30
+                calibratedRed: rgb.r,
+                green: rgb.g,
+                blue: rgb.b,
+                alpha: flashAlpha
             ).cgColor
 
         case .allScreensEdgeGlow, .cursorScreenEdgeGlow:
             let borderLayer = CALayer()
             borderLayer.frame = contentView.bounds
-            borderLayer.borderWidth = 10
+            borderLayer.borderWidth = borderWidth
             borderLayer.borderColor = NSColor(
-                calibratedRed: 0.25,
-                green: 0.65,
-                blue: 1.0,
-                alpha: 0.95
+                calibratedRed: rgb.r,
+                green: rgb.g,
+                blue: rgb.b,
+                alpha: intensity
             ).cgColor
             borderLayer.shadowColor = NSColor(
-                calibratedRed: 0.25,
-                green: 0.72,
-                blue: 1.0,
+                calibratedRed: rgb.r,
+                green: rgb.g,
+                blue: rgb.b,
                 alpha: 1.0
             ).cgColor
-            borderLayer.shadowOpacity = 1.0
-            borderLayer.shadowRadius = 26
+            borderLayer.shadowOpacity = Float(intensity)
+            borderLayer.shadowRadius = max(16, borderWidth * 2.4)
             borderLayer.shadowOffset = .zero
             borderLayer.cornerRadius = 14
             contentView.layer?.addSublayer(borderLayer)
 
-            // Soft inner vignette tint so peripheral vision catches the alert immediately
+            // Soft inner halo so peripheral vision catches the alert immediately
             let innerGlow = CALayer()
-            innerGlow.frame = contentView.bounds.insetBy(dx: 8, dy: 8)
-            innerGlow.borderWidth = 18
+            let inset = max(6, borderWidth * 0.8)
+            innerGlow.frame = contentView.bounds.insetBy(dx: inset, dy: inset)
+            innerGlow.borderWidth = max(12, borderWidth * 1.8)
             innerGlow.borderColor = NSColor(
-                calibratedRed: 0.35,
-                green: 0.75,
-                blue: 1.0,
-                alpha: 0.24
+                calibratedRed: rgb.r,
+                green: rgb.g,
+                blue: rgb.b,
+                alpha: intensity * 0.28
             ).cgColor
             innerGlow.cornerRadius = 12
             contentView.layer?.addSublayer(innerGlow)
@@ -140,36 +146,52 @@ final class AttentionOverlayController {
         return panel
     }
 
-    private func animate(window: NSWindow, mode: AttentionEffectMode) {
-        let fadeInDuration: TimeInterval = (mode == .allScreensFlash) ? 0.09 : 0.14
-        let holdDuration: TimeInterval = (mode == .allScreensFlash) ? 0.07 : 0.20
-        let fadeOutDuration: TimeInterval = (mode == .allScreensFlash) ? 0.32 : 0.52
+    private func animate(window: NSWindow, mode: AttentionEffectMode, glow: GlowSettings) {
+        let pulses = max(1, min(glow.pulseCount, 3))
+        let totalDuration = max(0.3, min(glow.duration, 2.0))
+        let perPulse = totalDuration / Double(pulses)
 
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = fadeInDuration
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            window.animator().alphaValue = 1.0
-        }
+        let fadeInDuration = perPulse * 0.22
+        let holdDuration = perPulse * 0.24
+        let fadeOutDuration = perPulse * 0.54
 
-        Task { @MainActor [weak self, weak window] in
-            try? await Task.sleep(for: .seconds(fadeInDuration + holdDuration))
+        let task = Task { @MainActor [weak self, weak window] in
+            for pulseIdx in 0..<pulses {
+                if Task.isCancelled { return }
+                guard let window else { return }
+
+                self?.animateAlpha(window, to: 1.0, duration: fadeInDuration, timing: .easeOut)
+                try? await Task.sleep(for: .seconds(fadeInDuration + holdDuration))
+                if Task.isCancelled { return }
+
+                self?.animateAlpha(window, to: 0.0, duration: fadeOutDuration, timing: .easeInEaseOut)
+                try? await Task.sleep(for: .seconds(fadeOutDuration))
+
+                if pulseIdx < pulses - 1 {
+                    try? await Task.sleep(for: .seconds(0.05))
+                }
+            }
+
             guard let window else { return }
-            self?.fadeOutWindow(window, duration: fadeOutDuration)
-            try? await Task.sleep(for: .seconds(fadeOutDuration + 0.05))
             window.orderOut(nil)
             self?.activeWindows.removeAll(where: { $0 === window })
         }
+        animationTasks.append(task)
     }
 
-    private func fadeOutWindow(_ window: NSWindow, duration: TimeInterval) {
+    private func animateAlpha(_ window: NSWindow, to value: CGFloat, duration: TimeInterval, timing: CAMediaTimingFunctionName) {
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = duration
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            window.animator().alphaValue = 0.0
+            ctx.timingFunction = CAMediaTimingFunction(name: timing)
+            window.animator().alphaValue = value
         }
     }
 
     private func dismissAll() {
+        for task in animationTasks {
+            task.cancel()
+        }
+        animationTasks.removeAll()
         for w in activeWindows {
             w.orderOut(nil)
         }

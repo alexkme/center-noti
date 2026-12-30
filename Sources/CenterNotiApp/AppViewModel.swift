@@ -137,7 +137,11 @@ final class AppViewModel: ObservableObject {
         }
 
         if didShowAny {
-            attentionOverlay.trigger(mode: settings.attentionEffect, cursorLocation: cursor)
+            attentionOverlay.trigger(
+                mode: settings.attentionEffect,
+                glow: settings.glowSettings,
+                cursorLocation: cursor
+            )
             playNotificationSound()
             reloadArchive()
         }
@@ -151,6 +155,15 @@ final class AppViewModel: ObservableObject {
     func cancelSnooze(id: String) {
         snoozeScheduler.cancel(id: id)
         snoozedItems = snoozeScheduler.pending()
+    }
+
+    func previewGlowEffect() {
+        let cursor = NSEvent.mouseLocation
+        attentionOverlay.trigger(
+            mode: settings.attentionEffect,
+            glow: settings.glowSettings,
+            cursorLocation: cursor
+        )
     }
 
     private func handleSnoozedReminderFired(_ entry: SnoozedNotification) {
@@ -168,7 +181,11 @@ final class AppViewModel: ObservableObject {
             wasPresentedBySystem: false,
             isRead: false
         )
-        attentionOverlay.trigger(mode: settings.attentionEffect, cursorLocation: cursor)
+        attentionOverlay.trigger(
+            mode: settings.attentionEffect,
+            glow: settings.glowSettings,
+            cursorLocation: cursor
+        )
         notiBarController.show(item: refreshedItem, settings: settings, isSnoozedReminder: true)
         playNotificationSound()
     }
@@ -188,7 +205,11 @@ final class AppViewModel: ObservableObject {
         )
         archiveStore?.save(sample)
         let cursor = NSEvent.mouseLocation
-        attentionOverlay.trigger(mode: settings.attentionEffect, cursorLocation: cursor)
+        attentionOverlay.trigger(
+            mode: settings.attentionEffect,
+            glow: settings.glowSettings,
+            cursorLocation: cursor
+        )
         notiBarController.show(item: sample, settings: settings, isSnoozedReminder: false)
         playNotificationSound()
         reloadArchive()

@@ -42,6 +42,71 @@ public enum AttentionEffectMode: String, CaseIterable, Codable, Sendable, Identi
     }
 }
 
+public struct GlowColorPreset: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let hex: String
+
+    public static let all: [GlowColorPreset] = [
+        GlowColorPreset(id: "sky", name: "스카이 블루", hex: "#40A6FF"),
+        GlowColorPreset(id: "white", name: "화이트", hex: "#FFFFFF"),
+        GlowColorPreset(id: "amber", name: "앰버 골드", hex: "#FFB326"),
+        GlowColorPreset(id: "mint", name: "민트", hex: "#34D399"),
+        GlowColorPreset(id: "coral", name: "코랄 레드", hex: "#FF5A5F")
+    ]
+}
+
+public struct GlowSettings: Codable, Equatable, Sendable {
+    public var colorHex: String
+    public var borderWidth: Double
+    public var intensity: Double
+    public var duration: Double
+    public var pulseCount: Int
+
+    public init(
+        colorHex: String = "#40A6FF",
+        borderWidth: Double = 10,
+        intensity: Double = 0.85,
+        duration: Double = 0.8,
+        pulseCount: Int = 1
+    ) {
+        self.colorHex = colorHex
+        self.borderWidth = borderWidth
+        self.intensity = intensity
+        self.duration = duration
+        self.pulseCount = pulseCount
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#40A6FF"
+        self.borderWidth = try c.decodeIfPresent(Double.self, forKey: .borderWidth) ?? 10
+        self.intensity = try c.decodeIfPresent(Double.self, forKey: .intensity) ?? 0.85
+        self.duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? 0.8
+        self.pulseCount = try c.decodeIfPresent(Int.self, forKey: .pulseCount) ?? 1
+    }
+
+    public var rgbComponents: (r: Double, g: Double, b: Double) {
+        let cleaned = colorHex
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "#", with: "")
+        guard cleaned.count == 6, let value = UInt32(cleaned, radix: 16) else {
+            return (0.25, 0.65, 1.0)
+        }
+        let r = Double((value >> 16) & 0xFF) / 255.0
+        let g = Double((value >> 8) & 0xFF) / 255.0
+        let b = Double(value & 0xFF) / 255.0
+        return (r, g, b)
+    }
+
+    public static func hexString(r: Double, g: Double, b: Double) -> String {
+        let ri = Int(round(min(max(r, 0), 1) * 255))
+        let gi = Int(round(min(max(g, 0), 1) * 255))
+        let bi = Int(round(min(max(b, 0), 1) * 255))
+        return String(format: "#%02X%02X%02X", ri, gi, bi)
+    }
+}
+
 public enum NotificationSoundOption: String, CaseIterable, Codable, Sendable, Identifiable {
     case glass = "Glass"
     case ping = "Ping"
@@ -150,6 +215,7 @@ public struct SnoozedNotification: Identifiable, Equatable, Codable, Sendable {
 public struct AppSettings: Codable, Equatable, Sendable {
     public var placementMode: PlacementMode
     public var attentionEffect: AttentionEffectMode
+    public var glowSettings: GlowSettings
     public var soundOption: NotificationSoundOption
     public var displayDuration: Double
     public var maxVisibleBanners: Int
@@ -161,6 +227,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public init(
         placementMode: PlacementMode = .cursorScreenTopCenter,
         attentionEffect: AttentionEffectMode = .allScreensEdgeGlow,
+        glowSettings: GlowSettings = GlowSettings(),
         soundOption: NotificationSoundOption = .glass,
         displayDuration: Double = 4.5,
         maxVisibleBanners: Int = 3,
@@ -171,6 +238,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     ) {
         self.placementMode = placementMode
         self.attentionEffect = attentionEffect
+        self.glowSettings = glowSettings
         self.soundOption = soundOption
         self.displayDuration = displayDuration
         self.maxVisibleBanners = maxVisibleBanners
@@ -184,6 +252,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.placementMode = try c.decodeIfPresent(PlacementMode.self, forKey: .placementMode) ?? .cursorScreenTopCenter
         self.attentionEffect = try c.decodeIfPresent(AttentionEffectMode.self, forKey: .attentionEffect) ?? .allScreensEdgeGlow
+        self.glowSettings = try c.decodeIfPresent(GlowSettings.self, forKey: .glowSettings) ?? GlowSettings()
         self.soundOption = try c.decodeIfPresent(NotificationSoundOption.self, forKey: .soundOption) ?? .glass
         self.displayDuration = try c.decodeIfPresent(Double.self, forKey: .displayDuration) ?? 4.5
         self.maxVisibleBanners = try c.decodeIfPresent(Int.self, forKey: .maxVisibleBanners) ?? 3

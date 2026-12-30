@@ -246,4 +246,21 @@ struct CenterNotiCoreTests {
         #expect(box.firedIDs == ["snooze-1"])
         #expect(scheduler.pending().isEmpty)
     }
+
+    @Test("GlowSettings는 Hex 색상 변환과 이전 설정 하위 호환 디코딩을 지원한다")
+    func glowSettingsHexAndBackwardsCompatibility() throws {
+        let glow = GlowSettings(colorHex: "#FF5A5F", borderWidth: 16, intensity: 0.9, duration: 1.2, pulseCount: 2)
+        let rgb = glow.rgbComponents
+        #expect(abs(rgb.r - 1.0) < 0.01)
+        #expect(abs(rgb.g - (90.0 / 255.0)) < 0.01)
+        #expect(abs(rgb.b - (95.0 / 255.0)) < 0.01)
+        #expect(GlowSettings.hexString(r: rgb.r, g: rgb.g, b: rgb.b) == "#FF5A5F")
+
+        // Decode legacy JSON without glowSettings
+        let legacyJSON = #"{"placementMode":"cursor_screen_center","attentionEffect":"all_screens_flash"}"#.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: legacyJSON)
+        #expect(decoded.placementMode == .cursorScreenCenter)
+        #expect(decoded.attentionEffect == .allScreensFlash)
+        #expect(decoded.glowSettings == GlowSettings())
+    }
 }
