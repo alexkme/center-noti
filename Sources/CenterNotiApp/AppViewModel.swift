@@ -15,6 +15,8 @@ final class AppViewModel: ObservableObject {
     @Published var watcherStatus: WatcherAccessStatus = .permissionDenied(dbPath: UserNotedSQLiteReader.defaultDatabasePath())
     @Published var distinctApps: [(bundleID: String, appName: String)] = []
     @Published var showingSettings: Bool = false
+    @Published var launchAtLoginStatus: LaunchAtLoginStatus = .disabled
+    @Published var launchAtLoginError: String? = nil
 
     private let settingsKey = "com.centernoti.settings.v1"
     private let archiveStore: ArchiveStore?
@@ -51,6 +53,7 @@ final class AppViewModel: ObservableObject {
 
         self.archiveStore = try? ArchiveStore()
         self.archiveStore?.pruneOlderThan(days: settings.retentionDays)
+        self.launchAtLoginStatus = LaunchAtLoginManager.currentStatus()
         reloadArchive()
         startWatcher()
     }
@@ -83,6 +86,25 @@ final class AppViewModel: ObservableObject {
 
     func recheckPermissions() {
         watcher?.recheckPermissions()
+        refreshLaunchAtLoginStatus()
+    }
+
+    func refreshLaunchAtLoginStatus() {
+        launchAtLoginStatus = LaunchAtLoginManager.currentStatus()
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        launchAtLoginError = nil
+        do {
+            launchAtLoginStatus = try LaunchAtLoginManager.setEnabled(enabled)
+        } catch {
+            launchAtLoginStatus = LaunchAtLoginManager.currentStatus()
+            launchAtLoginError = "등록 변경 실패: 시스템 설정의 로그인 항목에서 직접 확인해 주세요."
+        }
+    }
+
+    func openLoginItemsSettings() {
+        LaunchAtLoginManager.openSystemSettings()
     }
 
     func openFullDiskAccessSettings() {

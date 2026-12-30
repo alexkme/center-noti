@@ -30,6 +30,13 @@ struct MenuBarPopoverView: View {
         )
     }
 
+    private var launchAtLoginBinding: Binding<Bool> {
+        Binding<Bool>(
+            get: { viewModel.launchAtLoginStatus == .enabled || viewModel.launchAtLoginStatus == .requiresApproval },
+            set: { viewModel.setLaunchAtLogin($0) }
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             headerBar
@@ -76,6 +83,9 @@ struct MenuBarPopoverView: View {
 
             Button {
                 viewModel.showingSettings.toggle()
+                if viewModel.showingSettings {
+                    viewModel.refreshLaunchAtLoginStatus()
+                }
             } label: {
                 Image(systemName: viewModel.showingSettings ? "tray.full" : "gearshape")
                     .font(.system(size: 13))
@@ -291,6 +301,42 @@ struct MenuBarPopoverView: View {
     private var settingsView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                GroupBox("일반 및 시작 실행") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle("Mac 로그인 시 자동 실행", isOn: launchAtLoginBinding)
+
+                        HStack(spacing: 8) {
+                            switch viewModel.launchAtLoginStatus {
+                            case .enabled:
+                                Label("자동 실행 활성화됨", systemImage: "checkmark.circle.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.green)
+                            case .requiresApproval:
+                                Label("시스템 설정에서 승인 필요", systemImage: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.orange)
+                            case .disabled:
+                                Text("Mac 시작 시 자동으로 실행하지 않습니다.")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("로그인 항목 설정") {
+                                viewModel.openLoginItemsSettings()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+
+                        if let err = viewModel.launchAtLoginError {
+                            Text(err)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.red)
+                        }
+                    }
+                    .padding(6)
+                }
+
                 GroupBox("노티바 표시 및 알림음") {
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("노티바 위치", selection: $viewModel.settings.placementMode) {
