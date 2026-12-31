@@ -437,6 +437,11 @@ struct MenuBarPopoverView: View {
                             }
                         }
 
+                        Toggle("화면 확대(Zoom) 영역에 자동 연동", isOn: $viewModel.settings.followScreenZoom)
+                        Text("macOS 화면 확대 중일 때 보고 있는 확대 영역 중앙과 테두리에 맞춰 노티바·글로우를 표시합니다.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+
                         Picker("알림음", selection: $viewModel.settings.soundOption) {
                             ForEach(NotificationSoundOption.allCases) { sound in
                                 Text(sound.displayName).tag(sound)

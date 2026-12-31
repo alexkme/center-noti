@@ -11,15 +11,59 @@ public struct ScreenRectInfo: Equatable, Sendable {
     }
 }
 
+public struct ZoomViewportResult: Equatable, Sendable {
+    public let viewportCocoa: CGRect
+    public let scale: CGFloat
+
+    public init(viewportCocoa: CGRect, scale: CGFloat) {
+        self.viewportCocoa = viewportCocoa
+        self.scale = scale
+    }
+}
+
+public enum ZoomViewportCalculator {
+    /// Calculates the currently visible zoomed viewport in Cocoa global coordinates (bottom-left origin)
+    /// for a given display, based on SkyLight's `SLSGetZoomParameters` (`origin` = CG center, `scale` = zoom factor).
+    public static func viewport(
+        zoomCenterCG: CGPoint,
+        zoomScale: CGFloat,
+        screenCocoaFrame: CGRect,
+        primaryScreenHeight: CGFloat
+    ) -> ZoomViewportResult? {
+        guard zoomScale > 1.01, screenCocoaFrame.width > 0, screenCocoaFrame.height > 0 else {
+            return nil
+        }
+
+        // Convert screen's Cocoa frame (bottom-left origin) to CG bounds (top-left origin).
+        let screenCG = CGRect(
+            x: screenCocoaFrame.origin.x,
+            y: primaryScreenHeight - screenCocoaFrame.maxY,
+            width: screenCocoaFrame.width,
+            height: screenCocoaFrame.height
+        )
+
+        // Only apply to the monitor that contains the zoom center.
+        guard screenCG.contains(zoomCenterCG) else {
+            return nil
+        }
+
+        let vpWidth = screenCG.width / zoomScale
+        let vpHeight = screenCG.height / zoomScale
+
+        let rawX = zoomCenterCG.x - (vpWidth / 2)
+        let rawY = zoomCenterCG.y - (vpHeight / 2)
+
+        let clampedX = min(max(rawX, screenCG.minX), max(screenCG.minX, screenCG.maxX - vpWidth))
+        let clampedY = min(max(rawY, screenCG.minY), max(screenCG.minY, screenCG.maxY - vpHeight))
+
+        let cocoaY = primaryScreenHeight - (clampedY + vpHeight)
+        let cocoaRect = CGRect(x: clampedX, y: cocoaY, width: vpWidth, height: vpHeight)
+        return ZoomViewportResult(viewportCocoa: cocoaRect, scale: zoomScale)
+    }
+}
+
 public enum ScreenPlacementCalculator {
     /// Calculates the target frame for a notification banner in Cocoa global coordinates (origin bottom-left).
-    /// - Parameters:
-    ///   - cursorLocation: Current mouse position in Cocoa global coordinates.
-    ///   - screens: Available displays in Cocoa global coordinates.
-    ///   - windowUnderCursor: Optional frontmost normal window frame under the cursor (in Cocoa global coordinates).
-    ///   - bannerSize: Width and height of the iPhone-style notification banner.
-    ///   - stackIndex: 0 for topmost banner, 1 for second, etc.
-    ///   - mode: Placement mode selected by the user.
     public static func bannerFrame(
         cursorLocation: CGPoint,
         screens: [ScreenRectInfo],
@@ -45,7 +89,6 @@ public enum ScreenPlacementCalculator {
             if let win = windowUnderCursor,
                win.width >= bannerSize.width * 0.85,
                win.height >= bannerSize.height * 1.6 {
-                // Clamp window rect within the active screen's visible frame so the banner is always visible.
                 let clipped = win.intersection(activeScreen.visibleFrame)
                 targetArea = clipped.isNull || clipped.width < bannerSize.width * 0.85
                     ? activeScreen.visibleFrame

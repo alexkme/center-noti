@@ -4,6 +4,7 @@ macOS 멀티모니터 환경을 위한 iPhone 스타일 중앙 알림 노티바,
 
 ## 주요 기능
 - **`usernoted` 내부 DB 실시간 감시**: 방해금지(집중 모드) 상태 알림까지 누락 없이 수집
+- **화면 확대(Zoom) 뷰포트 연동**: macOS 화면 확대 중에도 현재 보고 있는 확대 영역의 중앙과 테두리에 맞춰 노티바·글로우 자동 표시
 - **커서 기준 중앙 iPhone 스타일 노티바**: 현재 마우스 커서가 있는 모니터 상단 중앙 / 정중앙 / 윈도우 상단 중앙 선택 가능
 - **멀티모니터 시선 유도 효과**: 모든 모니터 테두리 글로우 / 전체 번쩍임 (색상, 두께, 강도, 지속 시간, 펄스 횟수 커스텀)
 - **앱별 알림 색상 커스텀**: 보관함에서 팔레트 버튼으로 즉시 설정하고, 설정 화면에서 지정된 앱 목록만 별도 관리
@@ -25,7 +26,7 @@ macOS 멀티모니터 환경을 위한 iPhone 스타일 중앙 알림 노티바,
 
 ### 방법 2: 터미널 한 줄 최신 버전 설치 / 업데이트 (ZIP)
 ```bash
-curl -sL https://github.com/alexkme/center-noti/releases/latest/download/CenterNoti-v1.3.1-macOS-arm64.zip -o /tmp/CenterNoti.zip && \
+curl -sL https://github.com/alexkme/center-noti/releases/latest/download/CenterNoti-v1.4.0-macOS-arm64.zip -o /tmp/CenterNoti.zip && \
 pkill -x CenterNoti 2>/dev/null || true && \
 rm -rf /Applications/CenterNoti.app && \
 ditto -x -k /tmp/CenterNoti.zip /Applications && \
@@ -42,5 +43,5 @@ open /Applications/CenterNoti.app
 ## 소스에서 빌드 및 DMG/ZIP 릴리즈 패키징
 ```bash
 chmod +x scripts/build-release.sh
-./scripts/build-release.sh 1.3.1 6
+./scripts/build-release.sh 1.4.0 7
 ```

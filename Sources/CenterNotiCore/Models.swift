@@ -226,6 +226,7 @@ public struct SnoozedNotification: Identifiable, Equatable, Codable, Sendable {
 
 public struct AppSettings: Codable, Equatable, Sendable {
     public var placementMode: PlacementMode
+    public var followScreenZoom: Bool
     public var attentionEffect: AttentionEffectMode
     public var glowSettings: GlowSettings
     public var appCustomColors: [String: String]
@@ -239,6 +240,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public init(
         placementMode: PlacementMode = .cursorScreenTopCenter,
+        followScreenZoom: Bool = true,
         attentionEffect: AttentionEffectMode = .allScreensEdgeGlow,
         glowSettings: GlowSettings = GlowSettings(),
         appCustomColors: [String: String] = [:],
@@ -251,6 +253,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         retentionDays: Int = 30
     ) {
         self.placementMode = placementMode
+        self.followScreenZoom = followScreenZoom
         self.attentionEffect = attentionEffect
         self.glowSettings = glowSettings
         self.appCustomColors = appCustomColors
@@ -266,6 +269,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.placementMode = try c.decodeIfPresent(PlacementMode.self, forKey: .placementMode) ?? .cursorScreenTopCenter
+        self.followScreenZoom = try c.decodeIfPresent(Bool.self, forKey: .followScreenZoom) ?? true
         self.attentionEffect = try c.decodeIfPresent(AttentionEffectMode.self, forKey: .attentionEffect) ?? .allScreensEdgeGlow
         self.glowSettings = try c.decodeIfPresent(GlowSettings.self, forKey: .glowSettings) ?? GlowSettings()
         self.appCustomColors = try c.decodeIfPresent([String: String].self, forKey: .appCustomColors) ?? [:]

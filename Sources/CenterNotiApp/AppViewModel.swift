@@ -45,7 +45,7 @@ final class AppViewModel: ObservableObject {
     }
 
     var currentVersionString: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.3.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.4.0"
     }
 
     var customColorEntries: [(bundleID: String, appName: String, hex: String)] {
@@ -208,7 +208,8 @@ final class AppViewModel: ObservableObject {
             attentionOverlay.trigger(
                 mode: settings.attentionEffect,
                 glow: effectiveGlow,
-                cursorLocation: cursor
+                cursorLocation: cursor,
+                followScreenZoom: settings.followScreenZoom
             )
             playNotificationSound()
             reloadArchive()

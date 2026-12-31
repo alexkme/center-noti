@@ -303,4 +303,39 @@ struct CenterNotiCoreTests {
         #expect(info.version == v2)
         #expect(info.downloadURL?.lastPathComponent == "CenterNoti-v1.3.0-macOS-arm64.dmg")
     }
+
+    @Test("ZoomViewportCalculator는 화면 확대 중심과 배율로 현재 보고 있는 뷰포트 좌표를 정확히 계산한다")
+    func zoomViewportCalculatorMultiMonitor() {
+        let primaryFrame = CGRect(x: 0, y: 0, width: 5120, height: 2160)
+        let leftFrame = CGRect(x: -2056, y: 0, width: 2056, height: 1329)
+
+        // Primary 5120x2160 zoomed 1.36x near top-center (CG origin 2429, 795)
+        let primaryVP = ZoomViewportCalculator.viewport(
+            zoomCenterCG: CGPoint(x: 2429, y: 795),
+            zoomScale: 1.357753,
+            screenCocoaFrame: primaryFrame,
+            primaryScreenHeight: 2160
+        )
+        #expect(primaryVP != nil)
+        #expect(abs((primaryVP?.viewportCocoa.midX ?? 0) - 2429) < 2.0)
+        #expect(abs((primaryVP?.viewportCocoa.maxY ?? 0) - 2160) < 2.0)
+
+        // Left screen should return nil when zoom center is on primary screen
+        let leftVP = ZoomViewportCalculator.viewport(
+            zoomCenterCG: CGPoint(x: 2429, y: 795),
+            zoomScale: 1.357753,
+            screenCocoaFrame: leftFrame,
+            primaryScreenHeight: 2160
+        )
+        #expect(leftVP == nil)
+
+        // Scale <= 1.0 returns nil
+        let notZoomed = ZoomViewportCalculator.viewport(
+            zoomCenterCG: CGPoint(x: 2429, y: 795),
+            zoomScale: 1.0,
+            screenCocoaFrame: primaryFrame,
+            primaryScreenHeight: 2160
+        )
+        #expect(notZoomed == nil)
+    }
 }

@@ -65,7 +65,7 @@ final class NotiBarController {
         }
 
         let cursor = NSEvent.mouseLocation
-        let screenInfos = NSScreen.screens.map { ScreenRectInfo(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+        let screenInfos = ScreenZoomTracker.effectiveScreenInfos(followZoom: settings.followScreenZoom)
         let windowUnderCursor = (settings.placementMode == .cursorWindowTopCenter)
             ? WindowUnderCursorFinder.windowFrame(at: cursor)
             : nil

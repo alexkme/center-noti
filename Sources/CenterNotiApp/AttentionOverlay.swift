@@ -43,7 +43,12 @@ final class AttentionOverlayController {
     private var activeWindows: [NSWindow] = []
     private var animationTasks: [Task<Void, Never>] = []
 
-    func trigger(mode: AttentionEffectMode, glow: GlowSettings, cursorLocation: CGPoint) {
+    func trigger(
+        mode: AttentionEffectMode,
+        glow: GlowSettings,
+        cursorLocation: CGPoint,
+        followScreenZoom: Bool = true
+    ) {
         guard mode != .none else { return }
         dismissAll()
 
@@ -62,16 +67,25 @@ final class AttentionOverlayController {
         }
 
         for screen in targetScreens {
-            let window = makeOverlayWindow(for: screen, mode: mode, glow: glow)
+            let zoomed = followScreenZoom ? ScreenZoomTracker.zoomedViewport(for: screen) : nil
+            let targetRect = zoomed?.viewportCocoa ?? screen.frame
+            let zoomScale = zoomed?.scale ?? 1.0
+
+            let window = makeOverlayWindow(for: targetRect, zoomScale: zoomScale, mode: mode, glow: glow)
             activeWindows.append(window)
             window.orderFrontRegardless()
             animate(window: window, mode: mode, glow: glow)
         }
     }
 
-    private func makeOverlayWindow(for screen: NSScreen, mode: AttentionEffectMode, glow: GlowSettings) -> NSWindow {
+    private func makeOverlayWindow(
+        for rect: CGRect,
+        zoomScale: CGFloat,
+        mode: AttentionEffectMode,
+        glow: GlowSettings
+    ) -> NSWindow {
         let panel = NSPanel(
-            contentRect: screen.frame,
+            contentRect: rect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -84,16 +98,17 @@ final class AttentionOverlayController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.alphaValue = 0
 
-        let contentView = NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
+        let contentView = NSView(frame: NSRect(origin: .zero, size: rect.size))
         contentView.wantsLayer = true
 
         let rgb = glow.rgbComponents
         let intensity = min(max(glow.intensity, 0.2), 1.0)
-        let borderWidth = CGFloat(min(max(glow.borderWidth, 4.0), 28.0))
+        // Compensate border thickness when zoomed in so the glow doesn't look overly chunky.
+        let safeZoom = max(1.0, zoomScale)
+        let borderWidth = max(3.0, CGFloat(min(max(glow.borderWidth, 4.0), 28.0)) / safeZoom)
 
         switch mode {
         case .allScreensFlash:
-            // Keep full-screen flash comfortable even at 100% intensity (0.10 ~ 0.42 alpha).
             let flashAlpha = 0.08 + (intensity * 0.34)
             contentView.layer?.backgroundColor = NSColor(
                 calibratedRed: rgb.r,
@@ -119,23 +134,22 @@ final class AttentionOverlayController {
                 alpha: 1.0
             ).cgColor
             borderLayer.shadowOpacity = Float(intensity)
-            borderLayer.shadowRadius = max(16, borderWidth * 2.4)
+            borderLayer.shadowRadius = max(10, borderWidth * 2.4)
             borderLayer.shadowOffset = .zero
-            borderLayer.cornerRadius = 14
+            borderLayer.cornerRadius = max(6, 14 / safeZoom)
             contentView.layer?.addSublayer(borderLayer)
 
-            // Soft inner halo so peripheral vision catches the alert immediately
             let innerGlow = CALayer()
-            let inset = max(6, borderWidth * 0.8)
+            let inset = max(3, borderWidth * 0.8)
             innerGlow.frame = contentView.bounds.insetBy(dx: inset, dy: inset)
-            innerGlow.borderWidth = max(12, borderWidth * 1.8)
+            innerGlow.borderWidth = max(6, borderWidth * 1.8)
             innerGlow.borderColor = NSColor(
                 calibratedRed: rgb.r,
                 green: rgb.g,
                 blue: rgb.b,
                 alpha: intensity * 0.28
             ).cgColor
-            innerGlow.cornerRadius = 12
+            innerGlow.cornerRadius = max(5, 12 / safeZoom)
             contentView.layer?.addSublayer(innerGlow)
 
         case .none:
