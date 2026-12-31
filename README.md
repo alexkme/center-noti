@@ -26,7 +26,7 @@ macOS 멀티모니터 환경을 위한 iPhone 스타일 중앙 알림 노티바,
 
 ### 방법 2: 터미널 한 줄 최신 버전 설치 / 업데이트 (ZIP)
 ```bash
-curl -sL https://github.com/alexkme/center-noti/releases/latest/download/CenterNoti-v1.4.0-macOS-arm64.zip -o /tmp/CenterNoti.zip && \
+curl -sL https://github.com/alexkme/center-noti/releases/latest/download/CenterNoti-v1.4.1-macOS-arm64.zip -o /tmp/CenterNoti.zip && \
 pkill -x CenterNoti 2>/dev/null || true && \
 rm -rf /Applications/CenterNoti.app && \
 ditto -x -k /tmp/CenterNoti.zip /Applications && \
@@ -43,5 +43,5 @@ open /Applications/CenterNoti.app
 ## 소스에서 빌드 및 DMG/ZIP 릴리즈 패키징
 ```bash
 chmod +x scripts/build-release.sh
-./scripts/build-release.sh 1.4.0 7
+./scripts/build-release.sh 1.4.1 8
 ```

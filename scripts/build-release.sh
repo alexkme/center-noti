@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-1.3.1}"
-BUILD_NUMBER="${2:-6}"
+VERSION="${1:-1.4.1}"
+BUILD_NUMBER="${2:-8}"
 ARCH="$(uname -m)"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/build"
@@ -21,6 +21,10 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp "$ROOT_DIR/.build/release/CenterNoti" "$APP_BUNDLE/Contents/MacOS/CenterNoti"
 chmod +x "$APP_BUNDLE/Contents/MacOS/CenterNoti"
 
+if [ -f "$ROOT_DIR/Resources/AppIcon.icns" ]; then
+  cp "$ROOT_DIR/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+fi
+
 cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -30,6 +34,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
     <string>ko</string>
     <key>CFBundleExecutable</key>
     <string>CenterNoti</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.centernoti.app</string>
     <key>CFBundleInfoDictionaryVersion</key>
