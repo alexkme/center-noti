@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-1.4.1}"
-BUILD_NUMBER="${2:-8}"
+VERSION="${1:-1.4.2}"
+BUILD_NUMBER="${2:-9}"
 ARCH="$(uname -m)"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/build"

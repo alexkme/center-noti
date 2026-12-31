@@ -45,7 +45,7 @@ final class AppViewModel: ObservableObject {
     }
 
     var currentVersionString: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.4.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.4.2"
     }
 
     var customColorEntries: [(bundleID: String, appName: String, hex: String)] {

@@ -10,9 +10,10 @@ final class NotiBarController {
         let item: NotificationItem
         let panel: NSPanel
         let anchorCursor: CGPoint
-        let anchorScreens: [ScreenRectInfo]
+        var anchorScreens: [ScreenRectInfo]
         let anchorWindowFrame: CGRect?
         let placementMode: PlacementMode
+        let followScreenZoom: Bool
         var baseFrame: CGRect
         var dismissWorkItem: DispatchWorkItem?
         var isHovered: Bool = false
@@ -27,6 +28,7 @@ final class NotiBarController {
             anchorScreens: [ScreenRectInfo],
             anchorWindowFrame: CGRect?,
             placementMode: PlacementMode,
+            followScreenZoom: Bool,
             baseFrame: CGRect
         ) {
             self.id = id
@@ -36,6 +38,7 @@ final class NotiBarController {
             self.anchorScreens = anchorScreens
             self.anchorWindowFrame = anchorWindowFrame
             self.placementMode = placementMode
+            self.followScreenZoom = followScreenZoom
             self.baseFrame = baseFrame
         }
     }
@@ -44,6 +47,8 @@ final class NotiBarController {
     // Extra 38pt on the right for the floating outside X button so it never overlaps timestamps.
     private let panelSize = CGSize(width: 438, height: 96)
     private var activeBanners: [ActiveBanner] = []
+    private var zoomTrackingTask: Task<Void, Never>?
+    private var lastTrackedZoom: RawZoomParameters?
     private let onActivateItem: (NotificationItem) -> Void
     private let onSnoozeItem: (NotificationItem) -> Void
 
@@ -141,10 +146,12 @@ final class NotiBarController {
             anchorScreens: screenInfos,
             anchorWindowFrame: windowUnderCursor,
             placementMode: settings.placementMode,
+            followScreenZoom: settings.followScreenZoom,
             baseFrame: targetFrame
         )
         activeBanners.insert(banner, at: 0)
         relayoutBanners(skippingIndexZero: true)
+        updateZoomTrackingState()
 
         var startFrame = targetFrame
         startFrame.origin.y += 26
@@ -213,6 +220,68 @@ final class NotiBarController {
         }
     }
 
+    private func updateZoomTrackingState() {
+        let shouldTrack = activeBanners.contains(where: { $0.followScreenZoom })
+        if !shouldTrack {
+            zoomTrackingTask?.cancel()
+            zoomTrackingTask = nil
+            lastTrackedZoom = nil
+            return
+        }
+        guard zoomTrackingTask == nil else { return }
+        lastTrackedZoom = ScreenZoomTracker.currentRawParameters()
+        zoomTrackingTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(33))
+                guard let self, !Task.isCancelled else { break }
+                guard self.activeBanners.contains(where: { $0.followScreenZoom }) else { break }
+                let current = ScreenZoomTracker.currentRawParameters()
+                if self.zoomParametersChanged(from: self.lastTrackedZoom, to: current) {
+                    self.lastTrackedZoom = current
+                    self.applyLiveZoomRelayout()
+                }
+            }
+            self?.zoomTrackingTask = nil
+        }
+    }
+
+    private func zoomParametersChanged(from lhs: RawZoomParameters?, to rhs: RawZoomParameters?) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, nil):
+            return false
+        case (nil, .some), (.some, nil):
+            return true
+        case let (.some(a), .some(b)):
+            return abs(a.centerCG.x - b.centerCG.x) > 0.5
+                || abs(a.centerCG.y - b.centerCG.y) > 0.5
+                || abs(a.scale - b.scale) > 0.002
+        }
+    }
+
+    private func applyLiveZoomRelayout() {
+        let updatedScreens = ScreenZoomTracker.effectiveScreenInfos(followZoom: true)
+        for (index, banner) in activeBanners.enumerated() where banner.followScreenZoom {
+            banner.anchorScreens = updatedScreens
+            let cardFrame = ScreenPlacementCalculator.bannerFrame(
+                cursorLocation: banner.anchorCursor,
+                screens: updatedScreens,
+                windowUnderCursor: banner.anchorWindowFrame,
+                bannerSize: cardSize,
+                stackIndex: index,
+                mode: banner.placementMode
+            )
+            let newFrame = CGRect(
+                x: cardFrame.origin.x,
+                y: cardFrame.origin.y - 4,
+                width: panelSize.width,
+                height: panelSize.height
+            )
+            banner.baseFrame = newFrame
+            guard !banner.isDragging else { continue }
+            banner.panel.setFrame(newFrame, display: true)
+        }
+    }
+
     private func relayoutBanners(skippingIndexZero: Bool) {
         for (index, banner) in activeBanners.enumerated() {
             if skippingIndexZero && index == 0 { continue }
@@ -277,6 +346,7 @@ final class NotiBarController {
         if !activeBanners.isEmpty {
             relayoutBanners(skippingIndexZero: false)
         }
+        updateZoomTrackingState()
 
         let panel = banner.panel
         if !animated {

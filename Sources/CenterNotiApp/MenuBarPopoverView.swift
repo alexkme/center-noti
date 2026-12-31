@@ -761,55 +761,65 @@ private struct NotificationArchiveRow: View {
                 }
             }
 
-            if isHovering || showingColorPopover {
-                VStack(spacing: 5) {
-                    Button {
-                        showingColorPopover.toggle()
-                    } label: {
-                        if let hex = customColorHex {
-                            Circle()
-                                .fill(colorFromHex(hex))
-                                .frame(width: 12, height: 12)
-                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.4), lineWidth: 0.8))
-                        } else {
-                            Image(systemName: "paintpalette")
-                                .font(.system(size: 11))
-                        }
-                    }
-                    .buttonStyle(.borderless)
-                    .help("\(item.appName) 알림 색상 커스텀")
-                    .popover(isPresented: $showingColorPopover, arrowEdge: .trailing) {
-                        AppColorPickerPopover(
-                            appName: item.appName,
-                            currentHex: customColorHex,
-                            onSelectHex: { hex in
-                                onSetColor(hex)
-                            },
-                            onPreview: onPreviewColor
-                        )
-                    }
-
-                    Button(action: onCopy) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 11))
-                    }
-                    .buttonStyle(.borderless)
-                    .help("내용 복사")
-
-                    Button(action: onDelete) {
-                        Image(systemName: "trash")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.red)
-                    }
-                    .buttonStyle(.borderless)
-                    .help("삭제")
-                }
-            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(isHovering ? Color.primary.opacity(0.07) : Color.primary.opacity(0.03))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(alignment: .trailing) {
+            HStack(spacing: 6) {
+                Button {
+                    showingColorPopover.toggle()
+                } label: {
+                    if let hex = customColorHex {
+                        Circle()
+                            .fill(colorFromHex(hex))
+                            .frame(width: 12, height: 12)
+                            .overlay(Circle().strokeBorder(Color.primary.opacity(0.4), lineWidth: 0.8))
+                    } else {
+                        Image(systemName: "paintpalette")
+                            .font(.system(size: 11))
+                    }
+                }
+                .buttonStyle(.borderless)
+                .help("\(item.appName) 알림 색상 커스텀")
+                .popover(isPresented: $showingColorPopover, arrowEdge: .trailing) {
+                    AppColorPickerPopover(
+                        appName: item.appName,
+                        currentHex: customColorHex,
+                        onSelectHex: { hex in
+                            onSetColor(hex)
+                        },
+                        onPreview: onPreviewColor
+                    )
+                }
+
+                Button(action: onCopy) {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.borderless)
+                .help("내용 복사")
+
+                Button(action: onDelete) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.borderless)
+                .help("삭제")
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(Color(nsColor: .windowBackgroundColor).opacity(0.92))
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.7))
+            .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+            .padding(.trailing, 8)
+            .opacity(isHovering || showingColorPopover ? 1.0 : 0.0)
+            .allowsHitTesting(isHovering || showingColorPopover)
+            .animation(.easeOut(duration: 0.12), value: isHovering)
+        }
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onTapGesture {
             onOpen()
